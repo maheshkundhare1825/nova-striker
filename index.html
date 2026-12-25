@@ -283,7 +283,7 @@
 
     /* ======================== GAME ENGINE ======================== */
     const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false });
 
     const game = {
       w: 480,
@@ -315,7 +315,8 @@
     function resizeCanvas() {
       const rect = canvas.parentElement.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, /Android/i.test(navigator.userAgent || '') ? 1.5 : 2);
+      game.dpr = dpr;
       game.w = rect.width;
       game.h = rect.height;
       canvas.width = Math.floor(rect.width * dpr);
@@ -845,6 +846,8 @@
     }
 
     function render() {
+      const _dpr = game.dpr || 1;
+      ctx.setTransform(_dpr, 0, 0, _dpr, 0, 0);
       ctx.save();
       if (game.shake > 0) {
         ctx.translate((Math.random() - 0.5) * game.shake, (Math.random() - 0.5) * game.shake);
@@ -1166,6 +1169,7 @@
       });
 
       window.addEventListener('resize', resizeCanvas);
+    canvas.addEventListener('contextrestored', () => { game._bgGrad = null; resizeCanvas(); });
       game.lastTime = performance.now();
       game.rafId = requestAnimationFrame(mainLoop);
     };
