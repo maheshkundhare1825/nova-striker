@@ -1,0 +1,55 @@
+name: Build Nova Striker Signed APK (AdMob)
+on:
+  workflow_dispatch:
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Setup Capacitor & AdMob
+        run: |
+          mkdir -p cap-build/www
+          cp nova-striker-game.html cap-build/www/index.html
+          cat << 'EOF' > cap-build/package.json
+          {"name":"nova-striker-apk","version":"1.0.0","private":true,"dependencies":{"@capacitor/core":"^6.2.0","@capacitor/android":"^6.2.0","@capacitor-community/admob":"^6.0.0"},"devDependencies":{"@capacitor/cli":"^6.2.0"}}
+          EOF
+          cat << 'EOF' > cap-build/capacitor.config.json
+          {"appId":"com.novastriker.galaxyshooter","appName":"Nova Striker","webDir":"www","android":{"backgroundColor":"#040711"}}
+          EOF
+          cd cap-build && npm install --no-audit --no-fund && npx cap add android && npx cap sync android
+      - name: Patch Manifest, Icons & Build Signed Release APK
+        run: |
+          node -e '
+          const fs=require("fs"),p=require("path"),ad="cap-build/android";
+          const mp=p.join(ad,"app/src/main/AndroidManifest.xml");
+          let m=fs.readFileSync(mp,"utf8");
+          if(!m.includes("AD_ID"))m=m.replace("<application","<uses-permission android:name=\"com.google.android.gms.permission.AD_ID\"/>\n    <application");
+          if(!m.includes("APPLICATION_ID"))m=m.replace("</application>","    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-6033256839426062~8699756551\"/>\n    </application>");
+          fs.writeFileSync(mp,m);
+          ["mipmap-mdpi","mipmap-hdpi","mipmap-xhdpi","mipmap-xxhdpi","mipmap-xxxhdpi"].forEach(d=>{
+            const dir=p.join(ad,"app/src/main/res",d);fs.mkdirSync(dir,{recursive:true});
+            ["ic_launcher.png","ic_launcher_round.png","ic_launcher_foreground.png"].forEach(f=>fs.copyFileSync("nova-striker-icon.png",p.join(dir,f)));
+          });'
+          cd cap-build/android && chmod +x gradlew && ./gradlew assembleRelease
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
+          keytool -genkeypair -v -keystore nova-striker-release.jks -alias novastriker -keyalg RSA -keysize 2048 -validity 10000 -storepass NovaStriker2026 -keypass NovaStriker2026 -dname "CN=Mahesh Kundhare, OU=NovaStriker, O=NovaStriker, L=Parbhani, S=Maharashtra, C=IN"
+          $BT/zipalign -v -p 4 app/build/outputs/apk/release/app-release-unsigned.apk nova-striker-aligned.apk
+          $BT/apksigner sign --ks nova-striker-release.jks --ks-key-alias novastriker --ks-pass pass:NovaStriker2026 --key-pass pass:NovaStriker2026 --out nova-striker-release-signed.apk nova-striker-aligned.apk
+          $BT/apksigner verify nova-striker-release-signed.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-striker-release-signed-apk
+          path: cap-build/android/nova-striker-release-signed.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-striker-keystore-keep-private
+          path: cap-build/android/nova-striker-release.jks
+          retention-days: 30
