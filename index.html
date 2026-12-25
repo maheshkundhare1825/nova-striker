@@ -11,7 +11,6 @@
   <link rel="apple-touch-icon" href="icon-192.png" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
@@ -27,7 +26,9 @@
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       color: #f8fafc;
       touch-action: none;
+      background-color: #040711 !important;
     }
+    #gameCanvas { background: #040711; transform: translateZ(0); -webkit-transform: translateZ(0); }
     .glass-panel {
       background: linear-gradient(155deg, rgba(15, 23, 42, 0.92), rgba(7, 11, 24, 0.96));
       border: 1px solid rgba(56, 189, 248, 0.22);
@@ -337,6 +338,7 @@
     }
 
     function spawnParticles(x, y, color, count = 14, speed = 160) {
+      if (game.particles.length > 90) game.particles.splice(0, game.particles.length - 70);
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
         const spd = (0.3 + Math.random() * 0.9) * speed;
@@ -557,7 +559,7 @@
         maybeDropPickup(b.x + (Math.random() - 0.5) * 60, b.y + (Math.random() - 0.5) * 40, true);
       }
       sfx.emp();
-      if (typeof confetti === 'function') confetti({ particleCount: 50, spread: 70, origin: { y: 0.35 } });
+      spawnParticles(b.x, b.y, '#38bdf8', 24, 290); spawnParticles(b.x, b.y, '#a855f7', 20, 250);
       game.boss = null;
       advanceWave();
     }
@@ -848,13 +850,17 @@
         ctx.translate((Math.random() - 0.5) * game.shake, (Math.random() - 0.5) * game.shake);
       }
 
-      // Deep Space Gradient
-      const bg = ctx.createLinearGradient(0, 0, 0, game.h);
-      bg.addColorStop(0, '#040714');
-      bg.addColorStop(0.55, '#091229');
-      bg.addColorStop(1, '#040711');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, game.w, game.h);
+      // Cached Deep Space Gradient
+      if (!game._bgGrad || game._bgGradH !== game.h) {
+        const g = ctx.createLinearGradient(0, 0, 0, game.h);
+        g.addColorStop(0, '#040714');
+        g.addColorStop(0.55, '#091229');
+        g.addColorStop(1, '#040711');
+        game._bgGrad = g;
+        game._bgGradH = game.h;
+      }
+      ctx.fillStyle = game._bgGrad;
+      ctx.fillRect(-24, -24, game.w + 48, game.h + 48);
 
       // Stars
       for (const s of game.stars) {
@@ -877,16 +883,14 @@
           ctx.fillText(labels[pk.kind], pk.x, pk.y + 0.5);
         }
 
-        // Player Bullets
+        // Player Bullets (GPU-safe 2-layer glow)
         for (const b of game.bullets) {
           ctx.fillStyle = b.col;
-          ctx.shadowColor = b.col;
-          ctx.shadowBlur = 8;
-          ctx.beginPath();
-          ctx.roundRect(b.x - 2.2, b.y - 8, 4.4, 16, 2);
-          ctx.fill();
+          ctx.globalAlpha = 0.28;
+          ctx.fillRect(b.x - 4.5, b.y - 10, 9, 20);
+          ctx.globalAlpha = 1;
+          ctx.fillRect(b.x - 2.2, b.y - 8, 4.4, 16);
         }
-        ctx.shadowBlur = 0;
 
         // Enemy Bullets
         for (const eb of game.eBullets) {
